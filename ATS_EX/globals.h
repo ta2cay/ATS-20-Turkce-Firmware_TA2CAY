@@ -103,7 +103,9 @@ SettingsItem g_Settings[] =
     { "Uni", 1,  SettingType::Switch,       doUnitsSwitch     },  //Show/Hide frequency units
     { "Sca", 1,  SettingType::Switch,       doScanSwitch      },  //AM Encoder scan switch
     { "CW ", 0,  SettingType::Switch,       doCWSwitch        },  //CW is LSB or USB
+#if FEATURE_BATTERY
     { "Bat", 1,  SettingType::Switch,       doBatUnits        },  //Battery: 0 - percent, 1 - volts
+#endif
 #if FEATURE_SCREEN_TIMEOUT
     { "Dsp", 0,  SettingType::Num,          doScreenTimeout   },  //Screen off after N seconds (0 - never)
 #endif
@@ -129,7 +131,9 @@ enum SettingsIndex
     UnitsSwitch,
     ScanSwitch,
     CWSwitch,
+#if FEATURE_BATTERY
     BatUnits,
+#endif
 #if FEATURE_SCREEN_TIMEOUT
     ScreenTimeout,
 #endif

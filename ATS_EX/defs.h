@@ -2,25 +2,28 @@
 
 //If you set this def to 0 project will be compiled without RDS 
 //and everything related to RDS will be excluded from build
-#define USE_RDS 1
+#define USE_RDS 0
 
 //Optional features (1 = on, 0 = off). The USB build (build.ps1 -Usb passes
 //-DUSB_BUILD=1) turns off memory presets and S-meter numbers so the firmware
 //fits next to the USB bootloader (max 30720 bytes). Each one can also be forced with -D.
 #ifndef USB_BUILD
-#define USB_BUILD 0
+#define USB_BUILD 1             //TA2CAY: keep the USB bootloader (max 30720 bytes)
 #endif
 #ifndef FEATURE_MEMORY          //10 memory presets (long press MODE)
-#define FEATURE_MEMORY          (!USB_BUILD)
+#define FEATURE_MEMORY          1
+#endif
+#ifndef FEATURE_BATTERY         //Needs a 10k/10k divider on A1; stock ATS-20 has none
+#define FEATURE_BATTERY         0
 #endif
 #ifndef FEATURE_RDS_CLOCK       //RDS clock page
 #define FEATURE_RDS_CLOCK       1
 #endif
 #ifndef FEATURE_SCREEN_TIMEOUT  //Screen-off timer (setting "Dsp")
-#define FEATURE_SCREEN_TIMEOUT  1
+#define FEATURE_SCREEN_TIMEOUT  0
 #endif
 #ifndef FEATURE_STEREO          //FM stereo indicator "ST"
-#define FEATURE_STEREO          1
+#define FEATURE_STEREO          0
 #endif
 #ifndef FEATURE_SMETER_NUMBERS  //RSSI/SNR numbers in S-meter (USB build: bars only)
 #define FEATURE_SMETER_NUMBERS  (!USB_BUILD)
@@ -36,10 +39,10 @@
 #define MEMORY_SLOTS                10
 
 //EEPROM Settings
-#define STORE_TIME 10000 // Inactive time to save our settings
+#define STORE_TIME 2000 // Inactive time to save our settings
 
 // OLED Const values
-#define DEFAULT_FONT FONT8X16POB
+#define DEFAULT_FONT FONT8X16LITE
 #define RST_PIN -1
 #define RESET_PIN 12
 

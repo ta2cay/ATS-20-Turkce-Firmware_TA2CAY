@@ -12,8 +12,9 @@
 
 #include <SI4735.h>
 #include <EEPROM.h>
+#include <avr/pgmspace.h>
 #include <Tiny4kOLED.h>
-#include <PixelOperatorBold.h> 
+#include "font8x16_lite.h"
 
 #include "font14x24sevenSeg.h"
 #include "Rotary.h"
@@ -23,6 +24,8 @@
 #include "defs.h"
 #include "globals.h"
 #include "Utils.h"
+#include "ui_dial.h"
+#include "presets_tr.h"
 
 void showStatus(bool cleanFreq = false);
 void applyBandConfiguration(bool extraSSBReset = false);
@@ -60,8 +63,8 @@ int getLastStep()
 // ------- Main logic -------
 // --------------------------
 
-//119: new "Bat" setting added (forces a clean EEPROM layout on first boot)
-#define APP_VERSION 119
+//200: TA2CAY layout ("Bat" removed), forces a clean EEPROM layout on first boot
+#define APP_VERSION 200
 
 //Initialize controller
 void setup()
@@ -72,7 +75,9 @@ void setup()
     PORTD |= (1 << ENCODER_PIN_A);
     DDRD &= ~(1 << ENCODER_PIN_B);
     PORTD |= (1 << ENCODER_PIN_B);
+#if FEATURE_BATTERY
     g_voltagePinConnnected = analogRead(BATTERY_VOLTAGE_PIN) > 300;
+#endif
 
     oled.begin(128, 64, sizeof(tiny4koled_init_128x64br), tiny4koled_init_128x64br);
     oled.clear();
@@ -97,7 +102,12 @@ void setup()
         && EEPROM.read(EEPROM_VERSION_ADDRESS) == APP_VERSION && EEPROM.read(EEPROM_APP_ID_ADDRESS) == EEPROM_APP_ID
         && EEPROM.read(EEPROM_DATA_START_ADDRESS + 1) <= g_lastBand && EEPROM.read(EEPROM_DATA_START_ADDRESS + 2) <= FM;
     if (!eepromValid)
+    {
         saveAllReceiverInformation(); //Defaults. Before muting: it stores the current volume
+#if FEATURE_MEMORY
+        seedMemoryPresets();
+#endif
+    }
 
     //Silent from here until the fade-in at the end; the library re-applies
     //this volume after every power-up
@@ -117,28 +127,16 @@ void setup()
     if (eepromReset)
     {
         oled.print("  EEPROM RESET");
-        oled.setCursor(0, 2);
-        for (uint8_t i = 0; i < 16; i++)
-        {
-            oled.print("-"); //Just fancy animation
-            delay(60);
-        }
     }
     else
     {
         //No inverted (white) areas here: lit OLED pixels draw current, and switching
         //from a mostly-lit boot screen to the main screen made the speaker pop
-        oledPrint(" ATS-20 RECEIVER", 0, 0, DEFAULT_FONT);
-        oledPrint("linktoken v1.18m", 0, 2);
-        oledPrint("edit firmware", 12, 4);
-        //Loading bar: thin "=" characters over ~2 s
-        oled.setCursor(0, 6);
-        for (uint8_t i = 0; i < 16; i++)
-        {
-            oled.print("=");
-            delay(125);
-        }
+        oledPrint("  TA2CAY ATS-20", 0, 0, DEFAULT_FONT);
+        oledPrint("   SWL  v1.5", 0, 2);
+        oledPrint("base: linktoken", 0, 4);
     }
+    delay(1500); //Boot screen; also lets the Si4732 settle
     oled.clear();
 
     //Encoder interrupts
@@ -294,7 +292,11 @@ void saveAllReceiverInformation()
     }
 
     for (uint8_t i = 0; i < SettingsIndex::SETTINGS_MAX; i++)
+    {
+        if (!USE_RDS && i == SettingsIndex::BFO)
+            addr++; //RDS surumuyle ayni yerlesim
         EEPROM.update(addr++, g_Settings[i].param);
+    }
 }
 
 //EEPROM Load
@@ -312,6 +314,10 @@ void readAllReceiverInformation()
     g_FMStepIndex = EEPROM.read(addr++);
     g_prevMode = EEPROM.read(addr++);
     g_bwIndexSSB = EEPROM.read(addr++);
+    //TA2CAY v1.4: radyo her zaman AM acilir (FM bandi haric)
+    g_prevMode = AM;
+    if (g_currentMode != FM)
+        g_currentMode = AM;
 
     for (uint8_t i = 0; i <= g_lastBand; i++)
     {
@@ -322,7 +328,11 @@ void readAllReceiverInformation()
     }
 
     for (uint8_t i = 0; i < SettingsIndex::SETTINGS_MAX; i++)
+    {
+        if (!USE_RDS && i == SettingsIndex::BFO)
+            addr++;
         g_Settings[i].param = EEPROM.read(addr++);
+    }
 
     oled.setContrast(uint8_t(g_Settings[SettingsIndex::Brightness].param) * 2);
 
@@ -335,13 +345,7 @@ void readAllReceiverInformation()
     if (g_stepIndex >= g_amTotalSteps)
         g_stepIndex = 0;
 
-    if (isSSB())
-    {
-        loadSSBPatch();
-        g_si4735.setSSBAudioBandwidth(g_bandwidthSSB[g_bwIndexSSB].idx);
-        updateSSBCutoffFilter();
-    }
-    else if (g_currentMode == AM)
+    if (g_currentMode == AM)
     {
         g_bwIndexAM = bwIdx;
         g_si4735.setBandwidth(g_bandwidthAM[g_bwIndexAM].idx, 1);
@@ -394,9 +398,6 @@ void showFrequency(bool cleanDisplay = false)
     }
     else
     {
-        if (g_bandIndex == SW_BAND_TYPE)
-            showBandTag();
-
         if (!isSSB())
         {
             bool swMhz = g_Settings[SettingsIndex::SWUnits].param == 1;
@@ -437,6 +438,7 @@ void showFrequency(bool cleanDisplay = false)
         oledPrint(unit, 102, 4, DEFAULT_FONT);
         
     prevLen = len;
+    showBandTag();
 }
 
 //This function is called by station seek logic
@@ -483,6 +485,8 @@ void doSeek()
 //cleanFreq   - force clean frequency line
 void showStatus(bool cleanFreq)
 {
+    g_dialShownLo = DIAL_DIRTY;
+    g_meterShown = METER_DIRTY;
     showFrequency(cleanFreq);
     showModulation();
     showStep();
@@ -494,6 +498,7 @@ void showStatus(bool cleanFreq)
 void updateLowerDisplayLine()
 {
     oledPrint(_literal_EmptyLine, 0, 6, DEFAULT_FONT);
+    g_dialShownLo = DIAL_DIRTY;
     showModulation();
     showStep();
     showCharge(true);
@@ -536,7 +541,9 @@ void SettingParamToUI(char* buf, uint8_t idx)
               : idx == SettingsIndex::SSM      ? 6
               : idx == SettingsIndex::CWSwitch ? 8
               : idx == SettingsIndex::CPUSpeed ? 10
+#if FEATURE_BATTERY
               : idx == SettingsIndex::BatUnits ? 12
+#endif
               : 0;
         if (param != 0)
             label++;
@@ -645,10 +652,12 @@ bool lowerLineBusy()
 //Draw current band
 void showBandTag()
 {
-    if (lowerLineBusy())
+    if (g_settingsActive)
         return;
 
-    oledPrint((g_currentFrequency >= CB_LIMIT_LOW && g_currentFrequency < CB_LIMIT_HIGH)? "CB" : bandTags[g_bandIndex], 0, 6, DEFAULT_FONT, g_cmdBand && g_currentMode != FM);
+    drawWaveTag();
+    if (!lowerLineBusy())
+        drawDial();
 }
 
 //Draw volume level
@@ -667,7 +676,7 @@ void showVolume()
         buf[2] = 0;
     }
 
-    oledPrint(buf, (128 - (8 * 2) + 2 - 6), 0, DEFAULT_FONT, g_cmdVolume);
+    oledPrint(buf, (128 - (8 * 2)), 0, DEFAULT_FONT, g_cmdVolume);
 }
 
 //Draw battery charge
@@ -677,6 +686,7 @@ void showVolume()
 #define BATT_MV(mv) uint16_t(uint32_t(mv) * 1023 / BATTERY_DIVIDER / BATTERY_VREF_MV)
 void showCharge(bool forceShow)
 {
+#if FEATURE_BATTERY
     if (!g_voltagePinConnnected)
         return;
 
@@ -761,6 +771,7 @@ void showCharge(bool forceShow)
     }
 
     averageSamples = (averageSamples + sample) / 2;
+#endif
 }
 
 #if USE_RDS
@@ -889,7 +900,7 @@ void showRDS()
 //Draw steps (with units)
 void showStep()
 {
-    if (lowerLineBusy())
+    if (g_settingsActive)
         return;
 
     char buf[5];
@@ -906,43 +917,38 @@ void showStep()
         buf[4] = '\0';
     }
 
-    uint8_t off = 50;
-    oledPrint("St:", off - 16, 6, DEFAULT_FONT, g_cmdStep);
-    oledPrint(buf, off + 8, 6, DEFAULT_FONT, g_cmdStep);
+    oledPrint(buf, 76, 0, DEFAULT_FONT, g_cmdStep);
 }
 
+//Ust olcer her zaman; alt satirdaki sayilar STEP uzun basinca (g_sMeterOn)
 void showSMeter()
 {
-    static uint32_t sMeterUpdated = 0;
-    if (millis() - sMeterUpdated < 100)
+    static uint32_t updated = 0;
+    static uint8_t shownSnr = 0;
+    if (millis() - updated < METER_PERIOD_MS)
         return;
+    updated = millis();
+    showBandTag(); //Ayni frekanstaki adlar donusumlu
 
     g_si4735.getCurrentReceivedSignalQuality();
     uint8_t rssi = g_si4735.getCurrentRSSI();
-    char buf[17];
-#if !FEATURE_SMETER_NUMBERS
-    //Original: 16 bars
-    uint8_t sMeterValue = (rssi > 64 ? 64 : rssi) / 4;
-    for (uint8_t i = 0; i < 16; i++)
-        buf[i] = i < sMeterValue ? '|' : ' ';
-    buf[16] = 0;
-#else
     uint8_t snr = g_si4735.getCurrentSNR();
+    bool changed = rssi != g_meterShown;
+    if (changed)
+    {
+        g_meterShown = rssi;
+        drawMeter(rssi);
+    }
 
-    //"||||||  R45 SN12": 8 bars (0..64 dBuV), RSSI in dBuV, SNR in dB
-    uint8_t bars = (rssi > 64 ? 64 : rssi) / 8;
-    for (uint8_t i = 0; i < 8; i++)
-        buf[i] = i < bars ? '|' : ' ';
-    buf[8] = 'R';
-    convertToChar(&buf[9], rssi > 99 ? 99 : rssi, 2);
-    buf[11] = ' ';
-    buf[12] = 'S';
-    buf[13] = 'N';
-    convertToChar(&buf[14], snr > 99 ? 99 : snr, 2);
-#endif
-
-    oledPrint(buf, 0, 6, DEFAULT_FONT);
-    sMeterUpdated = millis();
+    if (g_sMeterOn && !(FEATURE_MEMORY && g_cmdMemory) && (changed || snr != shownSnr))
+    {
+        shownSnr = snr;
+        char buf[] = "RSSI 00   SNR 00";
+        convertToChar(&buf[5], rssi > 99 ? 99 : rssi, 2);
+        buf[7] = ' ';
+        convertToChar(&buf[14], snr > 99 ? 99 : snr, 2);
+        oledPrint(buf, 0, 6, DEFAULT_FONT);
+    }
 }
 
 // --------------------------
@@ -961,6 +967,24 @@ uint16_t memFreq(uint16_t a)
     uint16_t f = EEPROM.read(a + 2) << 8;
     f |= EEPROM.read(a + 3);
     return f;
+}
+
+//Fill empty slots only, so stations stored by the user are never overwritten
+void seedMemoryPresets()
+{
+    for (uint8_t slot = 0; slot < MEMORY_SLOTS; slot++)
+    {
+        uint16_t a = EEPROM_MEMORY_ADDRESS + slot * 4;
+        if (EEPROM.read(a) <= g_lastBand)
+            continue;
+
+        uint16_t p = pgm_read_word(&g_presets[slot]);
+        uint16_t f = p & ~PRESET_LSB_BIT;
+        EEPROM.update(a, SW_BAND_TYPE);
+        EEPROM.update(a + 1, (p & PRESET_LSB_BIT) ? LSB : USB);
+        EEPROM.update(a + 2, f >> 8);
+        EEPROM.update(a + 3, f & 0xFF);
+    }
 }
 
 //Draws "M3  9650k AM" on the lower line (or restores the line when closed)
@@ -1087,7 +1111,7 @@ void showBandwidth()
         bw = (char*)g_bandwidthFM[g_bwIndexFM];
     }
 
-    oledPrint(bw, 45, 0, DEFAULT_FONT, g_cmdBw);
+    oledPrint(bw, 40, 0, DEFAULT_FONT, g_cmdBw);
 }
 
 uint16_t getNextSWSuBband(bool up)
@@ -1513,11 +1537,13 @@ void doScreenTimeout(int8_t v)
 }
 #endif
 
+#if FEATURE_BATTERY
 //Settings: Battery indicator units (percent or volts)
 void doBatUnits(int8_t v = 0)
 {
     doSwitchLogic(g_Settings[SettingsIndex::BatUnits].param, 0, 1, v);
 }
+#endif
 
 #if USE_RDS
 //Settings: RDS Error Level
@@ -1663,7 +1689,7 @@ void doFrequencyTune()
     g_seekDirection = g_encoderCount == 1 ? 1 : 0;
 
     //Update frequency
-    g_previousFrequency = g_currentFrequency; //Force EEPROM update
+    resetEepromDelay();
     if (g_currentMode == FM)
     {
         g_currentFrequency += g_tabStepFM[g_FMStepIndex] * g_encoderCount; //g_si4735.getFrequency() is too slow
@@ -1734,7 +1760,7 @@ void doFrequencyTuneSSB()
 
     g_bandList[g_bandIndex].currentFreq = g_currentFrequency + (g_currentBFO / 1000);
     g_lastFreqChange = millis();
-    g_previousFrequency = 0; //Force EEPROM update
+    resetEepromDelay();
     if (!clampSSBBand()) //If we move outside of current band - switch it
         showFrequency();
 }
@@ -1761,14 +1787,14 @@ void loop()
         }
     }
     
+    if (!g_settingsActive && g_displayOn && millis() - g_lastFreqChange >= METER_PERIOD_MS)
+        showSMeter();
+
     if (millis() - g_lastFreqChange >= 1000)
     {
 #if USE_RDS
         showRDS();
 #endif
-
-        if (g_sMeterOn && !g_settingsActive)
-            showSMeter();
 
         showCharge(false);
         if (FEATURE_STEREO)
@@ -1964,7 +1990,7 @@ void loop()
         }
         else if (g_displayRDS)
             g_rdsSwitchPressed = true;
-        else if (isSSB() || g_Settings[SettingsIndex::ScanSwitch].param == 0)
+        else // TA2CAY v1.3: otomatik arama cikarildi, kisa basma adim secimi acar
         {
             if (!g_settingsActive)
             {
@@ -1972,9 +1998,6 @@ void loop()
                 resetLowerLine();
             }
         }
-        //Seek in SSB/CW is not allowed
-        else if (g_currentMode == FM || g_currentMode == AM)
-            doSeek();
     }
 
     //No callback: get raw SHORTPRESS / LONGPRESS / LONGPRESSDONE events.
@@ -2017,6 +2040,7 @@ void loop()
             if (g_sMeterOn)
             {
                 g_displayRDS = false;
+                g_meterShown = METER_DIRTY;
                 showSMeter();
             }
             else
