@@ -1,3 +1,10 @@
+/* Rotary encoder handler for arduino.
+ *
+ * Copyright 2011 Ben Buxton. Licenced under the GNU GPL Version 3.
+ * Contact: bb@cactii.net
+ *
+ * Modified for the ATS-20 (direct port access). See THIRD_PARTY_LICENSES.md
+ */
 // Rotary encoder library for Arduino.
 #include "Arduino.h"
 

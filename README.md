@@ -98,11 +98,12 @@ ATS-20, Arduino Nano (eski bootloader, 57600), CH340 USB. Uno revizyonunda ve ba
 - [linktoken - ATS_EX v1.18m](https://github.com/linktoken/ats20_ats_ex): hata düzeltmeleri ve ek özellikler (bu depo onun üzerine kurulu)
 - [PU2CLR - SI4735 kütüphanesi](https://github.com/pu2clr/SI4735): Ricardo Lima Caratti
 - İstasyon verisi: EiBi ve BDXC
+- [Ben Buxton - Rotary](https://github.com/brianlow/Rotary): encoder kodu (GPL-3.0)
 
-Lisans: MIT ([LICENCE](LICENCE)).
+Lisans: Goshante, linktoken ve TA2CAY kodu MIT ([LICENCE](LICENCE)). Encoder kodu GPL-3.0 olduğu için derlenmiş `.hex` dosyaları GPL-3.0 koşullarıyla dağıtılır. SSB yaması (Silicon Labs) bu lisansların kapsamında değildir. Ayrıntılar: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## English summary
 
-Fork of linktoken's ATS_EX v1.18m (itself a fork of Goshante's ATS_EX). Adds Turkish station names for LW/MW and for Turkish broadcasts on SW, a UD/OD/KD/CB band tag (LW/MW/SW/CB), a new main screen and boot-to-last-frequency in AM. RDS, seek, screen timeout, stereo indicator and battery display are removed to fit. Flash the station list loader first, then the firmware (see the commands above). Tested only on a Nano-based ATS-20 with the old bootloader.
+Fork of linktoken's ATS_EX v1.18m (itself a fork of Goshante's ATS_EX). Adds Turkish station names for LW/MW and for Turkish broadcasts on SW, a UD/OD/KD/CB band tag (LW/MW/SW/CB), a new main screen and boot-to-last-frequency in AM. RDS, seek, screen timeout, stereo indicator and battery display are removed to fit. Flash the station list loader first, then the firmware (see the commands above). Tested only on a Nano-based ATS-20 with the old bootloader. Compiled firmware is distributed under GPL-3.0; see THIRD_PARTY_LICENSES.md.
 
 73, TA2CAY

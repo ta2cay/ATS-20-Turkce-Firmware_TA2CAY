@@ -1,5 +1,9 @@
 # Sürüm notları
 
+## Lisans notu (26.12.2026)
+- Encoder kodunun silinmiş telif notu geri eklendi (Ben Buxton, GPL-3.0).
+- Üçüncü taraf lisansları eklendi; derlenmiş yazılımın GPL-3.0 ile dağıtıldığı belirtildi. Yazılımın kendisi değişmedi.
+
 ## v1.5
 - Alt satırdaki yazı ile kadran çizgisi arasına boşluk (çizgi 2 piksel yukarı).
 - Üst satırda dalga etiketi: UD (153-420), OD (522-1610), CB (26965-27405), diğerleri KD.
