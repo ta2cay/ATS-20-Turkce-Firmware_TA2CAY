@@ -4,6 +4,14 @@ ATS-20 / ATS-20+ alıcısı (ATmega328P + Si4732) için Türkçe istasyon adlı 
 
 *Turkish edition of ATS_EX for the ATS-20 receiver: on-screen Turkish station names on LW/MW/SW, a new main screen with S-meter and band dial, and boot to the last used frequency. [English summary](#english-summary).*
 
+## Gerçek cihazda
+
+![ATS-20 üzerinde v1.7, 15350 kHz](img/cihaz_15350.jpg)
+
+![Açılıştan ana ekrana (gerçek cihaz)](img/cihaz_acilis.gif)
+
+## Ekranlar
+
 ![Kısa dalga](img/kisa_dalga_5980.png) ![Orta dalga](img/orta_dalga_891.png)
 ![Uzun dalga](img/uzun_dalga_225.png) ![Amatör bant](img/ham_7074.png)
 ![CB](img/cb_27205.png) ![SSB](img/ssb_15240.png)
