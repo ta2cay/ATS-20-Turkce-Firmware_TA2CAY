@@ -63,6 +63,8 @@ int getLastStep()
 // ------- Main logic -------
 // --------------------------
 
+#include "splash.h"
+
 //200: TA2CAY layout ("Bat" removed), forces a clean EEPROM layout on first boot
 #define APP_VERSION 200
 
@@ -126,15 +128,13 @@ void setup()
 
     if (eepromReset)
     {
-        oled.print("  EEPROM RESET");
+        oled.print("  RESET");
     }
     else
     {
         //No inverted (white) areas here: lit OLED pixels draw current, and switching
         //from a mostly-lit boot screen to the main screen made the speaker pop
-        oledPrint("  TA2CAY ATS-20", 0, 0, DEFAULT_FONT);
-        oledPrint("   SWL  v1.5", 0, 2);
-        oledPrint("base: linktoken", 0, 4);
+        showSplash();
     }
     delay(1500); //Boot screen; also lets the Si4732 settle
     oled.clear();
@@ -930,7 +930,7 @@ void showSMeter()
     updated = millis();
     showBandTag(); //Ayni frekanstaki adlar donusumlu
 
-    g_si4735.getCurrentReceivedSignalQuality();
+    readSignal();
     uint8_t rssi = g_si4735.getCurrentRSSI();
     uint8_t snr = g_si4735.getCurrentSNR();
     bool changed = rssi != g_meterShown;
@@ -1120,13 +1120,13 @@ uint16_t getNextSWSuBband(bool up)
     if (isSSB())
         freq += g_currentBFO / 1000;
 
-    for (uint8_t i = 0; i < g_SWSubBandCount; i++)
+    for (uint8_t i = 0; i < g_swStopCount; i++)
     {
-        uint8_t n = g_SWSubBandCount - 1 - i;
-        if (!up && SWSubBands[n] < freq)
-            return SWSubBands[n];
-        else if (up && SWSubBands[i] > freq)
-            return SWSubBands[i];
+        uint8_t n = g_swStopCount - 1 - i;
+        if (!up && g_swStops[n] < freq)
+            return g_swStops[n];
+        else if (up && g_swStops[i] > freq)
+            return g_swStops[i];
     }
 
     return 0;
@@ -1183,6 +1183,12 @@ void bandSwitch(bool up)
             oledPrint(_literal_EmptyLine, 0, 6, DEFAULT_FONT);
         }
 #endif
+
+        // her dalgaya sabit bir noktadan girilir ki nerede olunacagi bilinsin
+        if (g_bandIndex != FM_BAND_TYPE)
+            g_bandList[g_bandIndex].currentFreq =
+                g_bandIndex == SW_BAND_TYPE ? g_swStops[up ? 0 : g_swStopCount - 1]
+                : (g_bandIndex ? MW_STOP_KHZ : LW_STOP_KHZ);
 
         g_currentBFO = 0;
         if (isSSB())
@@ -1247,6 +1253,12 @@ void applyBandConfiguration(bool extraSSBReset = false)
             minFreq = SW_LIMIT_LOW;
             maxFreq = SW_LIMIT_HIGH;
         }
+
+        // dalgaya her giriste kanal araligi adimi (UD 1k, OD 9k, KD 5k), SSB'de 1k.
+        // STEP ile degistirilebilir.
+        g_bandList[g_bandIndex].currentStepIdx =
+            (g_ssbLoaded || g_bandIndex == LW_BAND_TYPE) ? STEP_1K
+            : (g_bandIndex == MW_BAND_TYPE ? STEP_9K : STEP_5K);
 
         if (g_ssbLoaded)
         {
@@ -1699,7 +1711,19 @@ void doFrequencyTune()
 #endif
     }
     else
-        g_currentFrequency += g_tabStep[g_stepIndex] * g_encoderCount;
+    {
+        uint16_t step = g_tabStep[g_stepIndex];
+        int8_t dir = g_encoderCount;
+        // 5/9 kHz kanal izgarasi disindaysa ilk cevirmede izgaraya otur
+        if (g_stepIndex == STEP_5K || g_stepIndex == STEP_9K)
+        {
+            uint8_t off = g_currentFrequency % step;
+            g_currentFrequency -= off;
+            if (off && dir < 0)
+                dir = 0;
+        }
+        g_currentFrequency += step * dir;
+    }
     uint16_t bMin = g_bandList[g_bandIndex].minimumFreq, bMax = g_bandList[g_bandIndex].maximumFreq;
 
     //Special logic for fast and responsive frequency surfing
@@ -1764,6 +1788,8 @@ void doFrequencyTuneSSB()
     if (!clampSSBBand()) //If we move outside of current band - switch it
         showFrequency();
 }
+
+#include "scan.h"
 
 void loop()
 {
@@ -1959,7 +1985,23 @@ void loop()
             showVolume();
         }
     }
-    if (BUTTONEVENT_SHORTPRESS == btn_Encoder.checkEvent(simpleEvent))
+    //Kisa basma: onay / adim secimi. Basili tutma: Turkce tara
+    static uint8_t encHold;
+    uint8_t encEvent = btn_Encoder.checkEvent(NULL);
+    if (BUTTONEVENT_LONGPRESS == encEvent)
+        encHold++;
+    else if (BUTTONEVENT_LONGPRESSDONE == encEvent)
+    {
+        if (encHold >= SCAN_HOLD_TICKS && !g_settingsActive)
+        {
+            switchCommand(NULL, NULL);
+            turkceTara();
+        }
+        else
+            encEvent = BUTTONEVENT_SHORTPRESS;
+        encHold = 0;
+    }
+    if (BUTTONEVENT_SHORTPRESS == encEvent)
     {
         if (FEATURE_MEMORY && g_cmdMemory)
             memoryRecall();

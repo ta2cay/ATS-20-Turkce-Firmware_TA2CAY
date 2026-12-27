@@ -80,8 +80,9 @@
 #define SW_LIMIT_LOW		1710
 #define SW_LIMIT_HIGH		30000
 #define LW_LIMIT_LOW		153
-#define CB_LIMIT_LOW		26200
-#define CB_LIMIT_HIGH		28000
+// TA2CAY: uzun ve orta dalgaya girilen sabit frekans (kHz)
+#define LW_STOP_KHZ		225
+#define MW_STOP_KHZ		891
 
 #define BAND_DELAY                 2
 #define VOLUME_DELAY               1 

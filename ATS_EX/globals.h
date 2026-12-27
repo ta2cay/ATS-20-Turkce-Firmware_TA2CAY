@@ -187,6 +187,11 @@ char* g_bandwidthFM[] =
     " 40k"
 };
 
+// g_tabStep sira numaralari
+#define STEP_1K 0
+#define STEP_5K 1
+#define STEP_9K 2
+
 int g_tabStep[] =
 {
     // AM steps in KHz
@@ -259,49 +264,42 @@ char _literal_EmptyLine[17] = "                ";
 
 char* bandTags[] =
 {
-    "LW",
-    "MW",
-    "SW",
+    "UD",
+    "OD",
+    "KD",
     "  ",    //It looks better
 };
 
 Band g_bandList[] =
 {
-    /* LW */ { LW_LIMIT_LOW, 520, 300, 0, 4 },
-    /* MW */ { 520, 1710, 1476, 3, 4 },
+    /* LW */ { LW_LIMIT_LOW, 520, LW_STOP_KHZ, 0, 4 },
+    /* MW */ { 522, 1710, MW_STOP_KHZ, 2, 4 },
     /* SW */ { SW_LIMIT_LOW, SW_LIMIT_HIGH, SW_LIMIT_LOW, 0, 4 },
     /* FM */ { 6400, 10800, 8400, 1, 0 },
 };
 
-uint16_t SWSubBands[] =
+// TA2CAY: bant gecisinde durulan frekanslar (kHz), kucukten buyuge sirali olmali
+uint16_t g_swStops[] =
 {
-    //Must stay sorted ascending. BC = broadcast band, HAM = amateur band
-    SW_LIMIT_LOW,  // 160m HAM
-    2300,  // 120m BC
-    3200,  // 90m BC
-    3500,  // 80m HAM
-    3900,  // 75m BC
-    4750,  // 60m BC
-    5900,  // 49m BC
-    7000,  // 40m HAM
-    7200,  // 41m BC
-    9400,  // 31m BC
-    10100, // 30m HAM
-    11600, // 25m BC
-    13570, // 22m BC
-    14000, // 20m HAM
-    15100, // 19m BC
-    17480, // 16m BC
-    18068, // 17m HAM
-    18900, // 15m BC
-    21000, // 15m HAM
-    21450, // 13m BC
-    24890, // 12m HAM
-    25670, // 11m BC
-    CB_LIMIT_LOW, // CB Band (11 Meter)
-    CB_LIMIT_HIGH  // 10m HAM
+    1840,   // 160m HAM
+    3700,   // 80m HAM
+    5980,   // 49m TRT aksam
+    7100,   // 40m HAM
+    7255,   // 41m
+    9650,   // 31m TRT sabah
+    10136,  // 30m HAM
+    11815,  // 25m TRT ikindi
+    13710,  // 22m
+    14200,  // 20m HAM
+    15350,  // 19m TRT gunduz
+    17770,  // 16m
+    18130,  // 17m HAM
+    21250,  // 15m HAM
+    24950,  // 12m HAM
+    27185,  // CB kanal 19
+    28500   // 10m HAM
 };
-const uint8_t g_SWSubBandCount = sizeof(SWSubBands) / sizeof(uint16_t);
+const uint8_t g_swStopCount = sizeof(g_swStops) / sizeof(uint16_t);
 const uint8_t g_lastBand = (sizeof(g_bandList) / sizeof(Band)) - 1;
 int8_t g_bandIndex = 1;
 

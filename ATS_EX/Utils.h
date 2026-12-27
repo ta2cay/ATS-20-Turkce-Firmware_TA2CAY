@@ -18,7 +18,9 @@ void oledPrint(const char* text, int offX = -1, int offY = -1, const DCfont* fon
         oled.invertOutput(invert);
     if (offX >= 0 && offY >= 0)
         oled.setCursor(offX, offY);
-    oled.print(text);
+    char c;
+    while ((c = *text++)) // kucuk harfler yazi tipinde baska yuvada
+        oled.write(c >= 'a' ? pgm_read_byte(&g_lower[c - 'a']) : c);
     if (invert)
         oled.invertOutput(false);
 }

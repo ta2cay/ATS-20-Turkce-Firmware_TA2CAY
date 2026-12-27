@@ -5,17 +5,29 @@ ATS-20 / ATS-20+ alıcısı (ATmega328P + Si4732) için Türkçe istasyon adlı 
 *Turkish edition of ATS_EX for the ATS-20 receiver: on-screen Turkish station names on LW/MW/SW, a new main screen with S-meter and band dial, and boot to the last used frequency. [English summary](#english-summary).*
 
 ![Kısa dalga](img/kisa_dalga_5980.png) ![Orta dalga](img/orta_dalga_891.png)
-![Uzun dalga](img/uzun_dalga_162.png) ![CB](img/cb_27205.png)
-![SSB](img/ssb_15240.png) ![Açılış](img/acilis.png)
+![Uzun dalga](img/uzun_dalga_225.png) ![Amatör bant](img/ham_7074.png)
+![CB](img/cb_27205.png) ![SSB](img/ssb_15240.png)
+![Açılış](img/acilis.png) ![Türkçe tara](img/turkce_tara_15350.png)
 
 *Görüntüler simülatörden (simavr) alınmıştır.*
+
+## Yenilikler: v1.7
+
+- **Türkçe tara:** encoder düğmesini yaklaşık 1 saniye basılı tutup bırak. Listedeki Türkçe yayın frekansları gezilir, sinyal bulunan yerde durulur.
+- **Yeni açılış ekranı.**
+- Bant durakları, otomatik adım ve yeni dalga etiketi (v1.6).
+
+Tüm değişiklikler: [CHANGELOG.md](CHANGELOG.md).
 
 ## Özellikler
 
 - **İstasyon adları (Türkçe):** uzun ve orta dalgada istasyon adı; kısa dalgada Türkiye'nin Sesi frekansları ile Çin ve İran'ın Türkçe yayınları, yayın saatiyle birlikte. Aynı frekansta birden fazla kayıt varsa 3 saniyede bir döner.
-- **Dalga etiketi:** `UD`, `OD`, `KD`, `CB`.
+- **Dalga etiketi:** S ölçerin sağında `UD`, `OD`, `KD 49m`, `HAM 40m`, `CB`.
+- **Bant durakları:** bant değiştirirken boş frekanslar yerine bilinen duraklara gidilir (UD 225, OD 891, KD 1840-28500 arası 17 durak).
+- **Otomatik adım:** UD 1 kHz, OD 9 kHz, KD 5 kHz, SSB 1 kHz. `STEP` ile değiştirilebilir.
 - **Yeni ana ekran:** sürekli S ölçer (yaklaşık değer), bant kadranı (HAM / YAYIN, metre bandı).
-- **Açılış:** son kullanılan frekans, AM modu.
+- **Açılış:** anten simgeli Türkçe açılış ekranı; son kullanılan frekans, AM modu.
+- **Türkçe tara:** kısa dalgadaki Türkçe yayın frekanslarını ve TRT orta dalgayı gezer, sinyal bulduğunda durur. Herhangi bir tuş ya da düğmeyi çevirmek durdurur.
 - **10 hafıza kanalı:** boş yuvalara hazır frekanslar yazılır.
 
 Ad yalnızca frekansa bakar; duyulan istasyonu tanımaz. Cihazda saat yoktur; adlar her saatte görünür.
@@ -24,7 +36,7 @@ Ad yalnızca frekansa bakar; duyulan istasyonu tanımaz. Cihazda saat yoktur; ad
 
 | Tuş | Kısa basma | Uzun basma |
 |---|---|---|
-| Encoder (düğme) | Adım seçimi / onay | |
+| Encoder (düğme) | Adım seçimi / onay | **Türkçe tara** (yaklaşık 1 sn tut, bırak) |
 | MODE | AM, LSB, USB, CW | Hafıza kanalları |
 | BAND+ | Bant seçimi | Bantlarda ileri |
 | BAND- | Ayarlar | Bantlarda geri |
@@ -61,7 +73,7 @@ avrdude -c arduino -p m328p -P COM4 -b 57600 -D -U flash:w:TA2CAY_istasyon_liste
 2. Ana yazılım:
 
 ```
-avrdude -c arduino -p m328p -P COM4 -b 57600 -D -U flash:w:TA2CAY_ATS20_v1.5.hex:i
+avrdude -c arduino -p m328p -P COM4 -b 57600 -D -U flash:w:TA2CAY_ATS20_v1.7.hex:i
 ```
 
 - Windows'ta grafik arayüz için AVRDUDESS kullanılabilir (kart: Arduino Nano ATmega328P).
@@ -78,7 +90,7 @@ Listeler yayın dönemine göre değişir. Güncellemek için `tools/stations.py
 
 ## Derleme
 
-Arduino IDE'nin varsayılan ayarlarıyla belleğe **sığmaz** (30658 / 30720 bayt). `tools/build.sh` kullanılır:
+Arduino IDE'nin varsayılan ayarlarıyla belleğe **sığmaz**. `tools/build.sh` kullanılır (v1.7: 30710 / 30720 bayt):
 
 ```
 R=kutuphane_klasoru tools/build.sh ATS_EX cikti
@@ -104,6 +116,6 @@ Lisans: Goshante, linktoken ve TA2CAY kodu MIT ([LICENCE](LICENCE)). Encoder kod
 
 ## English summary
 
-Fork of linktoken's ATS_EX v1.18m (itself a fork of Goshante's ATS_EX). Adds Turkish station names for LW/MW and for Turkish broadcasts on SW, a UD/OD/KD/CB band tag (LW/MW/SW/CB), a new main screen and boot-to-last-frequency in AM. RDS, seek, screen timeout, stereo indicator and battery display are removed to fit. Flash the station list loader first, then the firmware (see the commands above). Tested only on a Nano-based ATS-20 with the old bootloader. Compiled firmware is distributed under GPL-3.0; see THIRD_PARTY_LICENSES.md.
+Fork of linktoken's ATS_EX v1.18m (itself a fork of Goshante's ATS_EX). Adds Turkish station names for LW/MW and for Turkish broadcasts on SW, a UD/OD/KD/CB band tag (LW/MW/SW/CB), a new main screen, band stops with automatic tuning step, a scan of Turkish broadcasts and boot-to-last-frequency in AM. RDS, seek, screen timeout, stereo indicator and battery display are removed to fit. Flash the station list loader first, then the firmware (see the commands above). Tested only on a Nano-based ATS-20 with the old bootloader. Compiled firmware is distributed under GPL-3.0; see THIRD_PARTY_LICENSES.md.
 
 73, TA2CAY

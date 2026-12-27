@@ -9,8 +9,10 @@
 #define LABEL_PAGE        7
 #define GLYPH_W           5
 #define CHAR_W            (GLYPH_W + 1)
-#define METER_W           96      // cubuk genisligi (piksel)
-#define METER_TEXT_X      104
+#define METER_W           54      // cubuk genisligi (piksel = dBuV)
+#define METER_TEXT_X      57
+#define TAG_X             80      // olcerin saginda dalga etiketi
+#define TAG_CHARS         8       // "HAM 160m"
 #define S9_DBUV           34      // HF'de S9 = -73 dBm = 34 dBuV (50 ohm)
 #define DB_PER_S          6
 #define METER_PERIOD_MS   250     // I2C trafigini (olasi ses tikirtisini) sinirlar
@@ -40,6 +42,12 @@ const DialBand g_dialBands[] PROGMEM =
 
 bool isSSB();
 bool lowerLineBusy();
+
+// Kutuphane cagrisi tek yerde acilsin (flash tasarrufu)
+__attribute__((noinline)) void readSignal()
+{
+    g_si4735.getCurrentReceivedSignalQuality();
+}
 
 uint16_t g_dialShownLo = DIAL_DIRTY;
 uint8_t g_meterShown = METER_DIRTY;
@@ -222,13 +230,10 @@ void printStation(uint16_t id)
     oled.endData();
 }
 
-#define TAG_X             26      // ust satirda mod adi ile bant genisligi arasindaki bosluk
-#define TAG_PAGE          1
 #define UD_HI_KHZ         420     // etiket sinirlari kullanici tanimi
 #define OD_LO_KHZ         522
 #define OD_HI_KHZ         1610
-#define CB_LO_KHZ         26965
-#define CB_HI_KHZ         27405
+#define NO_DIAL_BAND      0xFF
 
 // SSB'de gercek dinlenen frekans BFO kaymasini da icerir
 __attribute__((noinline)) uint16_t shownFreq()
@@ -239,25 +244,54 @@ __attribute__((noinline)) uint16_t shownFreq()
     return f;
 }
 
-// Dalga etiketi: UD / OD / KD / CB. FM'de ve 421-521 arasinda bos
+__attribute__((noinline)) uint8_t findDialBand(uint16_t f)
+{
+    for (uint8_t i = 0; i < sizeof(g_dialBands) / sizeof(DialBand); i++)
+        if (f >= pgm_read_word(&g_dialBands[i].lo) && f <= pgm_read_word(&g_dialBands[i].hi))
+            return i;
+    return NO_DIAL_BAND;
+}
+
+// Dalga etiketi: UD / OD / KD 49m / HAM 40m / CB. FM'de ve 421-521 arasinda bos
 void drawWaveTag()
 {
-    if (isSSB() && g_Settings[SettingsIndex::Sync].param == 1)
-        return; // ayni yerde SYNC isareti var
-
     uint16_t f = shownFreq();
-    const char* tag = "KD";
-    if (g_currentMode == FM)
-        tag = "  ";
+    const char* wave = "KD";
+    uint8_t metre = 0;
+
+    if (g_currentMode == FM || (f > UD_HI_KHZ && f < OD_LO_KHZ))
+        wave = "";
     else if (f <= UD_HI_KHZ)
-        tag = "UD";
-    else if (f < OD_LO_KHZ)
-        tag = "  ";
+        wave = "UD";
     else if (f <= OD_HI_KHZ)
-        tag = "OD";
-    else if (f >= CB_LO_KHZ && f <= CB_HI_KHZ)
-        tag = "CB";
-    printSmall(TAG_X, TAG_PAGE, tag);
+        wave = "OD";
+    else
+    {
+        uint8_t i = findDialBand(f);
+        if (i != NO_DIAL_BAND)
+        {
+            metre = pgm_read_byte(&g_dialBands[i].metre);
+            if (!metre)
+                wave = "CB";
+            else if (pgm_read_byte(&g_dialBands[i].ham))
+                wave = "HAM";
+        }
+    }
+
+    char t[TAG_CHARS + 2];
+    char* p = t;
+    while (*wave)
+        *p++ = *wave++;
+    if (metre)
+    {
+        *p++ = ' ';
+        p = appendNumber(p, metre);
+        *p++ = 'm';
+    }
+    while (p < t + TAG_CHARS) // eski etiketin artigi kalmasin
+        *p++ = ' ';
+    *p = 0;
+    printSmall(TAG_X, METER_PAGE, t);
 }
 
 // Kadran araligini ve orta yaziyi secer
@@ -271,13 +305,11 @@ void dialRange(uint16_t f, uint16_t& lo, uint16_t& hi, char* name)
         return;
     }
 
-    for (uint8_t i = 0; i < sizeof(g_dialBands) / sizeof(DialBand); i++)
+    uint8_t i = findDialBand(f);
+    if (i != NO_DIAL_BAND)
     {
         lo = pgm_read_word(&g_dialBands[i].lo);
         hi = pgm_read_word(&g_dialBands[i].hi);
-        if (f < lo || f > hi)
-            continue;
-
         uint8_t metre = pgm_read_byte(&g_dialBands[i].metre);
         if (!metre)
             strcpy(name, "CB");
@@ -311,7 +343,7 @@ void drawDial()
     uint8_t pos = f <= lo ? 0 : (f >= hi ? SCREEN_W - 1 : uint32_t(f - lo) * (SCREEN_W - 1) / (hi - lo));
     bool invert = g_cmdBand && g_currentMode != FM;
     bool all = g_dialShownLo == DIAL_DIRTY;
-    uint16_t station = stationAt(f);
+    uint16_t station = g_cmdBand ? 0 : stationAt(f); // bant secerken bant adi
     bool range = all || lo != g_dialShownLo || hi != shownHi || invert != shownInvert || station != shownName;
 
     if (range || pos != shownPos)
@@ -355,14 +387,14 @@ void drawDial()
 // S olceri: S9'a kadar 6 dB adim, ustu "+dB". Si4732 RSSI kalibre degil: yaklasik deger
 void drawMeter(uint8_t rssi)
 {
-    uint8_t fill = rssi >= METER_W * 2 / 3 ? METER_W : rssi * 3 / 2;
+    uint8_t fill = rssi; // dongu METER_W'de keser
     oled.setCursor(0, METER_PAGE);
     oled.startData();
     for (uint8_t x = 0; x < METER_W; x++)
     {
         uint8_t col = 0x40;                       // olcek cizgisi
-        if (x == 15 || x == 33 || x == 81) col = 0x60; // S5, S7, +20
-        if (x == 51) col = 0x70;                  // S9
+        if (x == 10 || x == 22 || x == 53) col = 0x60; // S5, S7, +20
+        if (x == S9_DBUV) col = 0x70;             // S9
         if (x < fill && (x & 3) != 3) col |= 0x1E;
         oled.sendData(col);
     }
